@@ -6,7 +6,8 @@
 *.swp
 .buildlog/
 .history
-
+__pycache__/
+.env
 
 
 # Flutter repo-specific
