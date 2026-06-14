@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.application.use_cases.feature_flags.feature_flag_service import FeatureFlagService
 from app.core.dependencies import get_feature_flag_service
+from app.websocket.manager import manager
 
 router = APIRouter(prefix="/flags", tags=["Feature Flags"])
 
@@ -52,23 +53,26 @@ class EvaluateResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Routes
-# NOTE: static-prefix routes (/key/..., /key/.../evaluate) must be declared
-# BEFORE the dynamic /{flag_id} route so FastAPI matches them correctly.
+# Helpers
 # ---------------------------------------------------------------------------
 
-@router.post(
-    "/",
-    response_model=FeatureFlagResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Create a new feature flag",
-)
-def create_flag(
+def _serialize(flag) -> dict:
+    """Convert a FeatureFlag entity to a JSON-safe dict for broadcast."""
+    return FeatureFlagResponse.model_validate(flag).model_dump(mode="json")
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# NOTE: static-prefix routes must be declared BEFORE /{flag_id}.
+# ---------------------------------------------------------------------------
+
+@router.post("/", response_model=FeatureFlagResponse, status_code=status.HTTP_201_CREATED)
+async def create_flag(
     body: CreateFeatureFlagRequest,
     service: FeatureFlagService = Depends(get_feature_flag_service),
 ):
     try:
-        return service.create(
+        result = service.create(
             key=body.key,
             description=body.description,
             enabled=body.enabled,
@@ -78,17 +82,16 @@ def create_flag(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
 
+    await manager.broadcast({"event": "CREATE", "entity_type": "feature_flag", "data": _serialize(result)})
+    return result
 
-@router.get("/", response_model=list[FeatureFlagResponse], summary="List all flags")
+
+@router.get("/", response_model=list[FeatureFlagResponse])
 def list_flags(service: FeatureFlagService = Depends(get_feature_flag_service)):
     return service.list()
 
 
-@router.get(
-    "/key/{key}/evaluate",
-    response_model=EvaluateResponse,
-    summary="Evaluate a flag for a specific user (rollout + segment check)",
-)
+@router.get("/key/{key}/evaluate", response_model=EvaluateResponse)
 def evaluate_flag(
     key: str,
     user_id: str,
@@ -98,40 +101,30 @@ def evaluate_flag(
     return EvaluateResponse(key=key, user_id=user_id, enabled=enabled)
 
 
-@router.get(
-    "/key/{key}",
-    response_model=FeatureFlagResponse,
-    summary="Get flag by string key",
-)
-def get_flag_by_key(
-    key: str,
-    service: FeatureFlagService = Depends(get_feature_flag_service),
-):
+@router.get("/key/{key}", response_model=FeatureFlagResponse)
+def get_flag_by_key(key: str, service: FeatureFlagService = Depends(get_feature_flag_service)):
     try:
         return service.get_by_key(key)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.get("/{flag_id}", response_model=FeatureFlagResponse, summary="Get flag by ID")
-def get_flag(
-    flag_id: str,
-    service: FeatureFlagService = Depends(get_feature_flag_service),
-):
+@router.get("/{flag_id}", response_model=FeatureFlagResponse)
+def get_flag(flag_id: str, service: FeatureFlagService = Depends(get_feature_flag_service)):
     try:
         return service.get_by_id(flag_id)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.put("/{flag_id}", response_model=FeatureFlagResponse, summary="Update a flag")
-def update_flag(
+@router.put("/{flag_id}", response_model=FeatureFlagResponse)
+async def update_flag(
     flag_id: str,
     body: UpdateFeatureFlagRequest,
     service: FeatureFlagService = Depends(get_feature_flag_service),
 ):
     try:
-        return service.update(
+        result = service.update(
             flag_id=flag_id,
             key=body.key,
             description=body.description,
@@ -142,28 +135,26 @@ def update_flag(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
+    await manager.broadcast({"event": "UPDATE", "entity_type": "feature_flag", "data": _serialize(result)})
+    return result
 
-@router.post(
-    "/{flag_id}/toggle",
-    response_model=FeatureFlagResponse,
-    summary="Flip a flag on ↔ off",
-)
-def toggle_flag(
+
+@router.post("/{flag_id}/toggle", response_model=FeatureFlagResponse)
+async def toggle_flag(
     flag_id: str,
     service: FeatureFlagService = Depends(get_feature_flag_service),
 ):
     try:
-        return service.toggle(flag_id)
+        result = service.toggle(flag_id)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
+    await manager.broadcast({"event": "TOGGLE", "entity_type": "feature_flag", "data": _serialize(result)})
+    return result
 
-@router.delete(
-    "/{flag_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a flag",
-)
-def delete_flag(
+
+@router.delete("/{flag_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_flag(
     flag_id: str,
     service: FeatureFlagService = Depends(get_feature_flag_service),
 ):
@@ -171,3 +162,5 @@ def delete_flag(
         service.delete(flag_id)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+    await manager.broadcast({"event": "DELETE", "entity_type": "feature_flag", "data": {"id": flag_id}})
