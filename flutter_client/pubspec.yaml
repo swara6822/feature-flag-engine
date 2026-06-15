@@ -1,0 +1,21 @@
+name: feature_flag_client
+description: >
+  Flutter/Dart client SDK for the self-hosted Feature Flag & Remote Config Engine.
+  Provides HTTP access to all endpoints and a real-time WebSocket listener
+  that pushes flag/config changes to the app without a page refresh.
+version: 0.1.0
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.10.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.1.0
+  web_socket_channel: ^3.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
