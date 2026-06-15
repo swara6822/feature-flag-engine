@@ -52,7 +52,7 @@ A mini e-commerce app that reacts to flag changes in real-time.
 - Toggle `ai_recommendations` → AI section appears/disappears
 - Edit `welcome_message` → banner updates live
 - Edit `discount_percentage` → prices update with discount
-- Switch between **Beta User** and **Regular User** to see different experiences based on segment targeting (Observe different feature availability based on segment targeting and rollout rules)
+- Switch between **Beta User** and **Regular User** to see different experiences based on segment targeting 
 
 ---
 
@@ -135,3 +135,8 @@ WS     /ws                                     Real-time events
 - **Create/Delete from TUI** — the PS example only showed toggle and edit; we added full create and delete directly from the terminal
 
 ---
+
+## Submitted By
+
+Swara Vikram Chalikwar  
+Enrollment No: 24115153
