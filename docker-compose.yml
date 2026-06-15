@@ -1,0 +1,40 @@
+# ---------------------------------------------------------------------------
+# Feature Flag & Remote Config Engine — Docker Compose
+#
+# Usage:
+#   docker-compose up --build      # first run
+#   docker-compose up              # subsequent runs
+#   docker-compose down            # stop
+#
+# After starting:
+#   REST API + WebSocket → http://localhost:8000
+#   Swagger docs         → http://localhost:8000/docs
+#
+# The Textual TUI and Flutter app run locally and connect to the backend
+# at localhost:8000 automatically.
+# ---------------------------------------------------------------------------
+
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/Dockerfile
+    container_name: feature_flag_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist the SQLite database across container restarts
+      - feature_flag_db:/app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  feature_flag_db:
+    driver: local

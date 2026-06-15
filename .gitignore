@@ -120,3 +120,5 @@ app.*.symbols
 !/dev/ci/**/Gemfile.lock
 venv/
 *.db
+.dart_tool/
+flutter_client/example/build/
